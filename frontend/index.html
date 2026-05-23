@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>短线 T+0 策略回测系统</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>📈 短线 T+0 策略回测系统</h1>
+    <div class="subtitle">MACD + 均线（MA） · 延迟与滑点干扰模拟 · 多策略同台对比</div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <section class="card">
+        <h2>基础设置</h2>
+        <div class="form-row">
+          <label>品种</label>
+          <select id="symbol"></select>
+        </div>
+        <div class="form-row">
+          <label>回测开始</label>
+          <input type="text" id="startTime" placeholder="留空=全部" />
+        </div>
+        <div class="form-row">
+          <label>回测结束</label>
+          <input type="text" id="endTime" placeholder="留空=全部" />
+        </div>
+        <div class="form-row">
+          <label>初始资金</label>
+          <input type="number" id="initialCapital" value="100000" step="1000" />
+        </div>
+        <div class="form-row">
+          <label>手续费（bps）</label>
+          <input type="number" id="commissionBps" value="3" step="0.1" />
+        </div>
+        <div class="form-row">
+          <label>K 线周期（秒）</label>
+          <input type="number" id="barSeconds" value="60" step="1" />
+        </div>
+        <div class="form-row">
+          <label>随机种子</label>
+          <input type="number" id="seed" value="42" />
+        </div>
+        <div class="form-row">
+          <label><input type="checkbox" id="compareMode" /> 多策略对比</label>
+        </div>
+      </section>
+
+      <section class="card" id="strategyACard">
+        <h2>策略 A · 均线（MA）</h2>
+        <div class="form-row">
+          <label><input type="checkbox" id="useMA_A" checked /> 启用</label>
+        </div>
+        <div class="form-row">
+          <label>快线周期</label>
+          <input type="number" id="maFast_A" value="5" min="1" />
+        </div>
+        <div class="form-row">
+          <label>慢线周期</label>
+          <input type="number" id="maSlow_A" value="20" min="1" />
+        </div>
+        <h2 style="margin-top:10px">策略 A · MACD</h2>
+        <div class="form-row">
+          <label><input type="checkbox" id="useMACD_A" checked /> 启用</label>
+        </div>
+        <div class="form-row">
+          <label>快线 Fast</label>
+          <input type="number" id="macdFast_A" value="12" min="1" />
+        </div>
+        <div class="form-row">
+          <label>慢线 Slow</label>
+          <input type="number" id="macdSlow_A" value="26" min="1" />
+        </div>
+        <div class="form-row">
+          <label>信号线</label>
+          <input type="number" id="macdSignal_A" value="9" min="1" />
+        </div>
+      </section>
+
+      <section class="card" id="strategyBCard" style="display:none">
+        <h2 style="color:#ffab91">策略 B · 均线（MA）</h2>
+        <div class="form-row">
+          <label><input type="checkbox" id="useMA_B" checked /> 启用</label>
+        </div>
+        <div class="form-row">
+          <label>快线周期</label>
+          <input type="number" id="maFast_B" value="10" min="1" />
+        </div>
+        <div class="form-row">
+          <label>慢线周期</label>
+          <input type="number" id="maSlow_B" value="30" min="1" />
+        </div>
+        <h2 style="margin-top:10px;color:#ffab91">策略 B · MACD</h2>
+        <div class="form-row">
+          <label><input type="checkbox" id="useMACD_B" checked /> 启用</label>
+        </div>
+        <div class="form-row">
+          <label>快线 Fast</label>
+          <input type="number" id="macdFast_B" value="8" min="1" />
+        </div>
+        <div class="form-row">
+          <label>慢线 Slow</label>
+          <input type="number" id="macdSlow_B" value="21" min="1" />
+        </div>
+        <div class="form-row">
+          <label>信号线</label>
+          <input type="number" id="macdSignal_B" value="5" min="1" />
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>延迟与滑点</h2>
+        <div class="form-row">
+          <label>网络延迟（ms）</label>
+          <input type="number" id="latencyMs" value="0" min="0" />
+        </div>
+        <div class="form-row">
+          <label>延迟抖动（ms）</label>
+          <input type="number" id="latencyJitter" value="0" min="0" />
+        </div>
+        <div class="form-row">
+          <label>价格滑点（bps）</label>
+          <input type="number" id="slippageBps" value="0" step="0.1" />
+        </div>
+        <div class="form-row">
+          <label>滑点抖动（bps）</label>
+          <input type="number" id="slippageJitter" value="0" step="0.1" />
+        </div>
+      </section>
+
+      <button id="runBtn" class="run-btn">运行回测</button>
+      <div id="status" class="status"></div>
+    </aside>
+
+    <main class="main">
+      <section class="card metrics" id="metricsCard">
+        <div id="metricsSingle" class="metrics-single">
+          <div class="metric"><span>最终净值</span><b id="mFinal">-</b></div>
+          <div class="metric"><span>总收益率</span><b id="mReturn">-</b></div>
+          <div class="metric"><span>年化收益</span><b id="mAnnual">-</b></div>
+          <div class="metric"><span>最大回撤</span><b id="mDD">-</b></div>
+          <div class="metric"><span>波动率</span><b id="mVol">-</b></div>
+          <div class="metric"><span>夏普比率</span><b id="mSharpe">-</b></div>
+          <div class="metric"><span>总交易</span><b id="mTrades">-</b></div>
+          <div class="metric"><span>胜率</span><b id="mWinRate">-</b></div>
+          <div class="metric"><span>单笔均收益</span><b id="mAvgPnl">-</b></div>
+        </div>
+        <div id="metricsCompare" class="metrics-compare" style="display:none">
+          <div class="compare-col">
+            <h3 style="color:#7cc4ff;margin:0 0 8px 0">策略 A</h3>
+            <div class="metric"><span>最终净值</span><b id="cA_Final">-</b></div>
+            <div class="metric"><span>总收益率</span><b id="cA_Return">-</b></div>
+            <div class="metric"><span>年化收益</span><b id="cA_Annual">-</b></div>
+            <div class="metric"><span>最大回撤</span><b id="cA_DD">-</b></div>
+            <div class="metric"><span>波动率</span><b id="cA_Vol">-</b></div>
+            <div class="metric"><span>夏普比率</span><b id="cA_Sharpe">-</b></div>
+            <div class="metric"><span>总交易</span><b id="cA_Trades">-</b></div>
+            <div class="metric"><span>胜率</span><b id="cA_WinRate">-</b></div>
+          </div>
+          <div class="compare-col">
+            <h3 style="color:#ffab91;margin:0 0 8px 0">策略 B</h3>
+            <div class="metric"><span>最终净值</span><b id="cB_Final">-</b></div>
+            <div class="metric"><span>总收益率</span><b id="cB_Return">-</b></div>
+            <div class="metric"><span>年化收益</span><b id="cB_Annual">-</b></div>
+            <div class="metric"><span>最大回撤</span><b id="cB_DD">-</b></div>
+            <div class="metric"><span>波动率</span><b id="cB_Vol">-</b></div>
+            <div class="metric"><span>夏普比率</span><b id="cB_Sharpe">-</b></div>
+            <div class="metric"><span>总交易</span><b id="cB_Trades">-</b></div>
+            <div class="metric"><span>胜率</span><b id="cB_WinRate">-</b></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card chart-card">
+        <h2>K 线与策略信号 <span id="chartTag" style="color:#7cc4ff;font-size:12px;margin-left:8px">（策略 A）</span></h2>
+        <div id="priceChart" class="chart"></div>
+        <div id="macdChart" class="chart small"></div>
+      </section>
+
+      <section class="card chart-card">
+        <h2>资产净值曲线</h2>
+        <div id="navChart" class="chart"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
